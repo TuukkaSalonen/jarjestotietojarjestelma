@@ -1,0 +1,13 @@
+dist
+node_modules
+.env
+.env.*
+
+package-lock.json
+*.json
+.eslintignore
+.gitignore
+*.md
+.prettierrc
+
+Dockerfile*

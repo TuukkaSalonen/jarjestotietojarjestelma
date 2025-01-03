@@ -1,0 +1,11 @@
+# This is a CI-override file for Docker Compose.
+# Add CI-specific configurations here.
+
+version: "3"
+services:
+  frontend:
+    environment:
+      NODE_ENV: CI
+  backend:
+    environment:
+      NODE_ENV: CI

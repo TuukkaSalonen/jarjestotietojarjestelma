@@ -1,0 +1,127 @@
+version: "3"
+services:
+  # Frontend Build Service
+  frontend_build:
+    image: mcr.microsoft.com/playwright:v1.39.0-jammy
+    entrypoint: /bin/sh -c 'yarn install'
+    working_dir: /app
+    volumes:
+      - ./frontend:/app
+
+  # Frontend Service
+  frontend:
+    depends_on:
+      frontend_build:
+        condition: service_completed_successfully
+    image: mcr.microsoft.com/playwright:v1.39.0-jammy
+    command: /bin/sh -c "yarn run dev --host 0.0.0.0"
+    container_name: jtj_dev_frontend
+    environment:
+      NODE_ENV: development
+      # Uncomment these if you want hot reload to work on windows.
+      # WDS_SOCKET_HOST: 127.0.0.1
+      # CHOKIDAR_USEPOLLING: true
+      # WATCHPACK_POLLING: true
+    ports:
+      - 5173:5173
+    volumes:
+      - ./frontend:/app
+    working_dir: /app
+
+  # Backend Build Service
+  backend_build:
+    #profiles:
+    #  - backend
+    image: node:19-slim
+    entrypoint: /bin/sh -c 'yarn install && npx tsc'
+    working_dir: /app
+    volumes:
+      - ./backend:/app
+
+  # Backend Service
+  backend:
+    #profiles:
+    #  - backend
+    depends_on:
+      backend_build:
+        condition: service_completed_successfully
+    image: node:19-slim
+    command: /bin/sh -c "yarn run start"
+    container_name: jtj_dev_backend
+    environment:
+      NODE_ENV: development
+      FRONT_URL: ${FRONT_URL}
+      KEYCLOAK_URL: ${KEYCLOAK_URL}
+      PGHOST: ${PGHOST}
+      PGPASSWORD: ${PGPASSWORD}
+      DATABASE: ${DATABASE}
+      PGPORT: ${PGPORT}
+      PGUSER: ${PGUSER}
+      DBSCHEMA: ${DBSCHEMA}
+      # TEST_REALM_NAME: "jtj_dev_keycloak"
+      # Go to keycloak admin console -> clients -> "jtj" -> Credentials -> Client secret
+      CLIENT_SECRET: ${CLIENT_SECRET}
+      CLIENT_ID: jtj
+      REALM_NAME: jtj_dev_keycloak
+      # This must be set!
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS} ## ! Format must be a JSON list, no linebreaks: ["url1", "url2"], front's url should be enough.
+      SMTPHOST: ${SMTPHOST} # Should be set as mailcatcher
+      SMTPPORT: ${SMTPPORT} # Should be set as 1025
+      SMTPEMAIL: ${SMTPEMAIL} # Can be set as anything, default is jtj@development.com
+      PERMANENT_UPLOAD_PATH: ${PERMANENT_UPLOAD_PATH}
+      TEMP_UPLOAD_PATH: ${TEMP_UPLOAD_PATH}
+    ports:
+      - 3000:3000
+    volumes:
+      - ./backend:/app
+    working_dir: /app
+
+  # Database Service
+  database:
+    image: postgres:16.0-alpine
+    container_name: jtj_dev_database
+    restart: on-failure:10
+    ports:
+      - 5432:5432
+    volumes:
+      - "db-data:/var/lib/postgresql/data"
+      - ./schemas/initdb.sql:/docker-entrypoint-initdb.d/initdb.sql
+    environment:
+      POSTGRES_DB: ${DATABASE}
+      POSTGRES_USER: ${PGUSER}
+      POSTGRES_PASSWORD: ${PGPASSWORD}
+
+  # Keycloak Service
+  keycloak:
+    image: quay.io/keycloak/keycloak:22.0.3
+    container_name: jtj_dev_keycloak
+    command:
+      - start-dev
+      - --import-realm
+    depends_on:
+      - database
+    environment:
+      KC_DB: postgres
+      KC_HOSTNAME: localhost # Authentication doesn't work if these both aren't specified.
+      KC_HOSTNAME_ADMIN: localhost
+      KC_DB_SCHEMA: keycloak
+      KC_DB_URL: jdbc:postgresql://database:5432/${DATABASE}
+      KC_DB_USERNAME: ${PGUSER}
+      KC_DB_PASSWORD: ${PGPASSWORD}
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+    ports:
+      - 8080:8080
+    volumes:
+      - ./keycloak/realms/dev_realm.json:/opt/keycloak/data/import/dev_realm.json
+      #- ./keycloak/realms/test_realm.json:/opt/keycloak/data/import/test_realm.json
+      - ./keycloak/theme/keywind:/opt/keycloak/themes/keywind
+
+  mailcatcher:
+    container_name: mailcatcher
+    image: schickling/mailcatcher
+    ports:
+      - "1080:1080"
+      - "1025:1025"
+volumes:
+  db-data:

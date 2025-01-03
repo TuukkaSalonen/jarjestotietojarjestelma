@@ -1,0 +1,60 @@
+stages:
+  - Debug
+  - UnitTests
+  - UITests
+  - FormatChecks
+  - WarningChecks
+
+variables:
+  PGUSER: $PGUSER
+  DATABASE: $DATABASE
+  PGPASSWORD: $PGPASSWORD
+
+.Frontend_Unit_Test_Template: &Frontend_Unit_Test
+  script:
+    - docker-compose -f docker-compose.yaml -f docker-compose.ci-override.yaml up -d
+    - docker-compose exec frontend yarn run test:vitest
+  tags:
+    - privileged
+
+.Frontend_UI_Test_Template: &Frontend_UI_Test
+  script:
+    - docker-compose -f docker-compose.yaml -f docker-compose.ci-override.yaml up -d
+    - docker-compose exec frontend yarn run test:playwright
+  tags:
+    - privileged
+
+.Backend_Unit_Test_Template: &Backend_Unit_Test
+  script:
+    - docker compose -f docker-compose.yaml -f docker-compose.ci-override.yaml up backend_build backend database -d
+    - docker compose exec backend yarn run test
+  tags:
+    - privileged
+  retry: 1
+
+.Format_Check_Template: &Format_Check
+  script:
+    - docker-compose -f docker-compose.yaml -f docker-compose.ci-override.yaml up --build frontend_build
+    - docker-compose -f docker-compose.yaml -f docker-compose.ci-override.yaml up -d frontend
+    - docker-compose exec frontend yarn run format-check
+    - docker-compose -f docker-compose.yaml -f docker-compose.ci-override.yaml up --build backend_build
+    - docker-compose -f docker-compose.yaml -f docker-compose.ci-override.yaml up -d backend
+    - docker-compose exec backend yarn run format-check
+  tags:
+    - privileged
+
+Run_Frontend_Unit_Tests:
+  <<: *Frontend_Unit_Test
+  stage: UnitTests
+
+Run_Frontend_UI_Tests:
+  <<: *Frontend_UI_Test
+  stage: UITests
+
+Run_Backend_Unit_Tests:
+  <<: *Backend_Unit_Test
+  stage: UnitTests
+
+Run_Format_Checks:
+  <<: *Format_Check
+  stage: FormatChecks
